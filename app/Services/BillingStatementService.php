@@ -8,7 +8,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 class BillingStatementService
 {
     private const SHIPMENT_RELATIONS = [
-        'shipment:id,sender_company_id,receiver_company_id,cargo_category_id,warehouse_bay_id',
+        'shipment:id,sender_company_id,receiver_company_id,cargo_category_id,warehouse_bay_id,weight_kg,volume_cbm,arrival_date,dispatch_date',
         'shipment.sender:id,company_name',
         'shipment.receiver:id,company_name',
         'shipment.cargoCategory:id,category_name,daily_storage_rate',
