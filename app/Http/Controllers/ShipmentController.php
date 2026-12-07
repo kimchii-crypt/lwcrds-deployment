@@ -53,13 +53,13 @@ class ShipmentController extends Controller
         ]);
     }
 
-    public function edit(Shipment $shipment): Response
-    {
-        return Inertia::render('shipments/edit', [
-            'shipment' => $this->shipmentService->getShipmentWithRelations($shipment),
-            ...$this->shipmentService->getFormDependencies(),
-        ]);
-    }
+   public function edit(Shipment $shipment): Response
+{
+    return Inertia::render('shipments/edit', [
+        'shipment' => $this->shipmentService->getShipmentWithRelations($shipment),
+        ...$this->shipmentService->getFormDependencies($shipment),
+    ]);
+}
 
     public function update(
         UpdateShipmentRequest $request,

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreShipmentRequest extends FormRequest
@@ -54,15 +55,35 @@ class StoreShipmentRequest extends FormRequest
                 'gt:0',
                 'max:9999999999.99',
             ],
-           'arrival_date' => [
-    'required',
-    'date_format:Y-m-d',
-],
-'dispatch_date' => [
-    'nullable',
-    'date_format:Y-m-d',
-    'after_or_equal:arrival_date',
-],
+            'arrival_date' => [
+                'required',
+                'date_format:Y-m-d',
+                'after_or_equal:today',
+                'before_or_equal:tomorrow',
+            ],
+            'dispatch_date' => [
+                'nullable',
+                'date_format:Y-m-d',
+                'after_or_equal:arrival_date',
+                function ($attribute, $value, $fail) {
+                    $arrivalDate = $this->input('arrival_date');
+
+                    try {
+                        $arrival = Carbon::createFromFormat('!Y-m-d', $arrivalDate);
+                        $dispatch = Carbon::createFromFormat('!Y-m-d', $value);
+                    } catch (\Throwable $exception) {
+                        return;
+                    }
+
+                    if (
+                        $arrival &&
+                        $dispatch &&
+                        $dispatch->gt($arrival->copy()->addYear())
+                    ) {
+                        $fail('The dispatch date must be within one year of the arrival date.');
+                    }
+                },
+            ],
             'shipping_fee' => [
                 'required',
                 'numeric',
@@ -75,79 +96,45 @@ class StoreShipmentRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'sender_company_id.required' =>
-                'Please select a sender company.',
-            'sender_company_id.exists' =>
-                'The selected sender company does not exist.',
-            'sender_company_id.different' =>
-                'The sender and receiver must be different companies.',
+            'sender_company_id.required' => 'Please select a sender company.',
+            'sender_company_id.integer' => 'The sender company selection is invalid.',
+            'sender_company_id.exists' => 'The selected sender company does not exist.',
+            'sender_company_id.different' => 'The sender and receiver must be different companies.',
 
-            'receiver_company_id.required' =>
-                'Please select a receiver company.',
-            'receiver_company_id.exists' =>
-                'The selected receiver company does not exist.',
+            'receiver_company_id.required' => 'Please select a receiver company.',
+            'receiver_company_id.integer' => 'The receiver company selection is invalid.',
+            'receiver_company_id.exists' => 'The selected receiver company does not exist.',
 
-            'cargo_category_id.required' =>
-                'Please select a cargo category.',
-            'cargo_category_id.exists' =>
-                'The selected cargo category does not exist.',
+            'cargo_category_id.required' => 'Please select a cargo category.',
+            'cargo_category_id.integer' => 'The cargo category selection is invalid.',
+            'cargo_category_id.exists' => 'The selected cargo category does not exist.',
 
-            'warehouse_bay_id.required' =>
-                'Please select a warehouse bay.',
-            'warehouse_bay_id.exists' =>
-                'The selected warehouse bay does not exist.',
+            'warehouse_bay_id.required' => 'Please select a warehouse bay.',
+            'warehouse_bay_id.integer' => 'The warehouse bay selection is invalid.',
+            'warehouse_bay_id.exists' => 'The selected warehouse bay does not exist.',
 
-            'weight_kg.required' =>
-                'Please enter the cargo weight.',
-            'weight_kg.gt' =>
-                'Cargo weight must be greater than zero.',
-            'weight_kg.max' =>
-                'The cargo weight exceeds the allowed limit.',
+            'weight_kg.required' => 'Please enter the cargo weight.',
+            'weight_kg.numeric' => 'The cargo weight must be a number.',
+            'weight_kg.gt' => 'Cargo weight must be greater than zero.',
+            'weight_kg.max' => 'The cargo weight exceeds the allowed limit.',
 
-            'volume_cbm.required' =>
-                'Please enter the cargo volume.',
-            'volume_cbm.gt' =>
-                'Cargo volume must be greater than zero.',
-            'volume_cbm.max' =>
-                'The cargo volume exceeds the allowed limit.',
+            'volume_cbm.required' => 'Please enter the cargo volume.',
+            'volume_cbm.numeric' => 'The cargo volume must be a number.',
+            'volume_cbm.gt' => 'Cargo volume must be greater than zero.',
+            'volume_cbm.max' => 'The cargo volume exceeds the allowed limit.',
 
-        'arrival_date.required' =>
-    'Please provide the arrival date.',
-'arrival_date.date_format' =>
-    'The arrival date must use the YYYY-MM-DD format.',
+            'arrival_date.required' => 'Please provide the arrival date.',
+            'arrival_date.date_format' => 'The arrival date must use the YYYY-MM-DD format.',
+            'arrival_date.after_or_equal' => 'The arrival date cannot be earlier than today.',
+            'arrival_date.before_or_equal' => 'The arrival date can only be today or tomorrow.',
 
-'dispatch_date.date_format' =>
-    'The dispatch date must use the YYYY-MM-DD format.',
-'dispatch_date.after_or_equal' =>
-    'The dispatch date must be on or after the arrival date.',
+            'dispatch_date.date_format' => 'The dispatch date must use the YYYY-MM-DD format.',
+            'dispatch_date.after_or_equal' => 'The dispatch date must be on or after the arrival date.',
 
-            'shipping_fee.required' =>
-                'Please enter the shipping fee.',
-            'shipping_fee.numeric' =>
-                'The shipping fee must be a valid number.',
-            'shipping_fee.min' =>
-                'The shipping fee cannot be negative.',
-            'shipping_fee.max' =>
-                'The shipping fee is too large.',
-                
-'sender_company_id.integer' =>
-    'The sender company selection is invalid.',
-
-'receiver_company_id.integer' =>
-    'The receiver company selection is invalid.',
-
-'cargo_category_id.integer' =>
-    'The cargo category selection is invalid.',
-
-'warehouse_bay_id.integer' =>
-    'The warehouse bay selection is invalid.',
-
-'weight_kg.numeric' =>
-    'The cargo weight must be a number.',
-
-'volume_cbm.numeric' =>
-    'The cargo volume must be a number.',
-
+            'shipping_fee.required' => 'Please enter the shipping fee.',
+            'shipping_fee.numeric' => 'The shipping fee must be a valid number.',
+            'shipping_fee.min' => 'The shipping fee cannot be negative.',
+            'shipping_fee.max' => 'The shipping fee is too large.',
         ];
     }
 }

@@ -32,6 +32,10 @@ type Bay = {
     bay_code: string;
     max_weight_kg: string | number;
     max_volume_cbm: string | number;
+    occupied_weight_kg: string | number;
+    occupied_volume_cbm: string | number;
+    available_weight_kg: string | number;
+    available_volume_cbm: string | number;
 };
 
 type Shipment = {
@@ -88,6 +92,47 @@ export default function EditShipment({
                 shipment.billing_statement?.shipping_fee ?? 0,
             ),
         });
+
+    const selectedBay = bays.find(
+        (bay) => String(bay.id) === data.warehouse_bay_id,
+    );
+
+    const currentDate = new Date();
+
+    const today = [
+        currentDate.getFullYear(),
+        String(currentDate.getMonth() + 1).padStart(2, '0'),
+        String(currentDate.getDate()).padStart(2, '0'),
+    ].join('-');
+
+    // The existing shipment is already excluded by the backend
+    // when getFormDependencies() loads the bays.
+    // Therefore, add its current form values back for the projection.
+    const shipmentOccupiesBay =
+        !data.dispatch_date || data.dispatch_date >= today;
+
+    const availableWeight = Number(
+        selectedBay?.available_weight_kg ?? 0,
+    );
+
+    const availableVolume = Number(
+        selectedBay?.available_volume_cbm ?? 0,
+    );
+
+    const projectedWeight =
+        availableWeight -
+        (shipmentOccupiesBay ? Number(data.weight_kg || 0) : 0);
+
+    const projectedVolume =
+        availableVolume -
+        (shipmentOccupiesBay ? Number(data.volume_cbm || 0) : 0);
+
+    function formatCapacity(value: number) {
+        return value.toLocaleString(undefined, {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        });
+    }
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -275,15 +320,83 @@ export default function EditShipment({
                                         <option value="">Select bay</option>
                                         {bays.map((bay) => (
                                             <option key={bay.id} value={bay.id}>
-                                                {bay.bay_code} — Max{' '}
-                                                {Number(bay.max_weight_kg).toLocaleString()}{' '}
-                                                kg /{' '}
-                                                {Number(bay.max_volume_cbm).toLocaleString()}{' '}
-                                                CBM
+                                                {bay.bay_code} —{' '}
+                                                {formatCapacity(Number(bay.available_weight_kg))} kg available /{' '}
+                                                {formatCapacity(Number(bay.available_volume_cbm))} CBM available
                                             </option>
                                         ))}
                                     </select>
                                     {errorMessage('warehouse_bay_id')}
+                                </div>
+
+                                {/* Warehouse Capacity */}
+                                <div className="sm:col-span-2">
+                                    {selectedBay ? (
+                                        <div className="rounded-2xl border border-[#DDE7DE] bg-[#F4F8F3] p-5 dark:border-[#3B5142] dark:bg-[#26352B]">
+                                            <div className="mb-4">
+                                                <h3 className="font-bold text-[#1B4332] dark:text-[#DCE5DD]">
+                                                    Warehouse Capacity — {selectedBay.bay_code}
+                                                </h3>
+                                                <p className="mt-1 text-xs text-[#738176] dark:text-[#AAB4AC]">
+                                                    Capacity includes existing active shipments, excluding this shipment while editing.
+                                                </p>
+                                            </div>
+
+                                            <div className="grid gap-4 sm:grid-cols-2">
+                                                <div>
+                                                    <p className="text-xs font-medium text-[#738176] dark:text-[#AAB4AC]">
+                                                        Weight Capacity
+                                                    </p>
+                                                    <p className="mt-1 text-lg font-bold">
+                                                        {formatCapacity(availableWeight)} kg
+                                                        <span className="ml-1 text-xs font-normal text-[#738176]">
+                                                            available
+                                                        </span>
+                                                    </p>
+                                                    <p className="mt-1 text-xs text-[#738176] dark:text-[#AAB4AC]">
+                                                        Maximum: {formatCapacity(Number(selectedBay.max_weight_kg))} kg
+                                                    </p>
+                                                    <p className={`mt-2 text-sm font-semibold ${projectedWeight < 0 ? 'text-red-600' : 'text-[#39734D] dark:text-[#A8D5B5]'}`}>
+                                                        Remaining after shipment: {formatCapacity(projectedWeight)} kg
+                                                    </p>
+                                                </div>
+
+                                                <div>
+                                                    <p className="text-xs font-medium text-[#738176] dark:text-[#AAB4AC]">
+                                                        Volume Capacity
+                                                    </p>
+                                                    <p className="mt-1 text-lg font-bold">
+                                                        {formatCapacity(availableVolume)} CBM
+                                                        <span className="ml-1 text-xs font-normal text-[#738176]">
+                                                            available
+                                                        </span>
+                                                    </p>
+                                                    <p className="mt-1 text-xs text-[#738176] dark:text-[#AAB4AC]">
+                                                        Maximum: {formatCapacity(Number(selectedBay.max_volume_cbm))} CBM
+                                                    </p>
+                                                    <p className={`mt-2 text-sm font-semibold ${projectedVolume < 0 ? 'text-red-600' : 'text-[#39734D] dark:text-[#A8D5B5]'}`}>
+                                                        Remaining after shipment: {formatCapacity(projectedVolume)} CBM
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            {!shipmentOccupiesBay && (
+                                                <p className="mt-4 text-xs text-[#738176] dark:text-[#AAB4AC]">
+                                                    This shipment will not reserve capacity because its dispatch date has already passed.
+                                                </p>
+                                            )}
+
+                                            {(projectedWeight < 0 || projectedVolume < 0) && shipmentOccupiesBay && (
+                                                <p className="mt-4 text-sm font-semibold text-red-600 dark:text-red-400">
+                                                    The entered cargo exceeds the available capacity of this bay.
+                                                </p>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <p className="rounded-xl border border-dashed border-[#DDE3DC] p-4 text-sm text-[#7A827B] dark:border-[#3B473F] dark:text-[#AAB4AC]">
+                                            Select a warehouse bay to view its available capacity.
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div>
@@ -400,6 +513,7 @@ export default function EditShipment({
                             </div>
                         </section>
 
+                        {/* Actions */}
                         <div className="flex flex-col-reverse gap-3 border-t border-[#E5E7DF] pt-5 dark:border-[#303A33] sm:flex-row sm:justify-end">
                             <Link
                                 href="/shipments"

@@ -79,10 +79,17 @@ class ShipmentService
                 ? Carbon::parse($dispatchDateValue)
                 : null;
 
-            // Only arrived shipments that are not yet dispatched
-            // count toward the warehouse bay's current capacity.
+            /*
+             * Every saved shipment reserves warehouse capacity
+             * immediately, regardless of its arrival date.
+             *
+             * Capacity is released only after its dispatch date
+             * has passed.
+             *
+             * When editing, exclude the existing shipment so
+             * its capacity is not counted twice.
+             */
             $activeShipments = Shipment::where('warehouse_bay_id', $bay->id)
-                ->whereDate('arrival_date', '<=', $today)
                 ->where(function ($query) use ($today) {
                     $query->whereNull('dispatch_date')
                         ->orWhereDate('dispatch_date', '>=', $today);
@@ -96,11 +103,12 @@ class ShipmentService
             $currentWeight = (float) $activeShipments->sum('weight_kg');
             $currentVolume = (float) $activeShipments->sum('volume_cbm');
 
-            $willOccupyBay = ! $arrivalDate->greaterThan($today)
-                && (
-                    $dispatchDate === null
-                    || $dispatchDate->greaterThanOrEqualTo($today)
-                );
+            /*
+             * The shipment reserves capacity if it has not
+             * already been dispatched.
+             */
+            $willOccupyBay = $dispatchDate === null
+                || $dispatchDate->greaterThanOrEqualTo($today);
 
             $newWeight = (float) (
                 $data['weight_kg'] ?? $shipment->weight_kg ?? 0
@@ -110,14 +118,23 @@ class ShipmentService
                 $data['volume_cbm'] ?? $shipment->volume_cbm ?? 0
             );
 
+            /*
+             * Backend capacity validation.
+             */
             if ($willOccupyBay) {
-                if (($currentWeight + $newWeight) > (float) $bay->max_weight_kg) {
+                if (
+                    ($currentWeight + $newWeight)
+                    > (float) $bay->max_weight_kg
+                ) {
                     throw ValidationException::withMessages([
                         'weight_kg' => 'The selected warehouse bay does not have enough weight capacity.',
                     ]);
                 }
 
-                if (($currentVolume + $newVolume) > (float) $bay->max_volume_cbm) {
+                if (
+                    ($currentVolume + $newVolume)
+                    > (float) $bay->max_volume_cbm
+                ) {
                     throw ValidationException::withMessages([
                         'volume_cbm' => 'The selected warehouse bay does not have enough volume capacity.',
                     ]);
@@ -127,6 +144,9 @@ class ShipmentService
             $shipment->fill($data);
             $shipment->save();
 
+            /*
+             * Billing calculations remain unchanged.
+             */
             $storageEndDate = $dispatchDate ?? $today;
 
             // Future arrivals do not accumulate storage fees yet.
@@ -161,7 +181,10 @@ class ShipmentService
             'cargo_category_id',
             'warehouse_bay_id',
         ] as $field) {
-            if (array_key_exists($field, $data) && is_numeric($data[$field])) {
+            if (
+                array_key_exists($field, $data)
+                && is_numeric($data[$field])
+            ) {
                 $data[$field] = (int) $data[$field];
             }
         }
@@ -231,8 +254,63 @@ class ShipmentService
             ->withQueryString();
     }
 
-    public function getFormDependencies(): array
-    {
+    public function getFormDependencies(
+        ?Shipment $excludeShipment = null
+    ): array {
+        $today = Carbon::today();
+
+        /*
+         * Calculate reservations for all shipments
+         * that have not yet passed their dispatch date.
+         */
+        $activeShipments = function ($query) use ($today, $excludeShipment) {
+            $query->where(function ($query) use ($today) {
+                $query->whereNull('dispatch_date')
+                    ->orWhereDate('dispatch_date', '>=', $today);
+            })
+            ->when($excludeShipment, function ($query) use ($excludeShipment) {
+                $query->where('id', '!=', $excludeShipment->id);
+            });
+        };
+
+        $bays = WarehouseBay::query()
+            ->select([
+                'id',
+                'bay_code',
+                'max_weight_kg',
+                'max_volume_cbm',
+            ])
+            ->withSum([
+                'shipments as occupied_weight_kg' => $activeShipments,
+            ], 'weight_kg')
+            ->withSum([
+                'shipments as occupied_volume_cbm' => $activeShipments,
+            ], 'volume_cbm')
+            ->orderBy('bay_code')
+            ->get()
+            ->map(function ($bay) {
+                $occupiedWeight = (float) ($bay->occupied_weight_kg ?? 0);
+                $occupiedVolume = (float) ($bay->occupied_volume_cbm ?? 0);
+
+                $maxWeight = (float) $bay->max_weight_kg;
+                $maxVolume = (float) $bay->max_volume_cbm;
+
+                $bay->occupied_weight_kg = $occupiedWeight;
+                $bay->occupied_volume_cbm = $occupiedVolume;
+
+                $bay->available_weight_kg = max(
+                    0,
+                    $maxWeight - $occupiedWeight
+                );
+
+                $bay->available_volume_cbm = max(
+                    0,
+                    $maxVolume - $occupiedVolume
+                );
+
+                return $bay;
+            });
+
         return [
             'companies' => Company::query()
                 ->select(['id', 'company_name'])
@@ -244,15 +322,7 @@ class ShipmentService
                 ->orderBy('category_name')
                 ->get(),
 
-            'bays' => WarehouseBay::query()
-                ->select([
-                    'id',
-                    'bay_code',
-                    'max_weight_kg',
-                    'max_volume_cbm',
-                ])
-                ->orderBy('bay_code')
-                ->get(),
+            'bays' => $bays,
         ];
     }
 
