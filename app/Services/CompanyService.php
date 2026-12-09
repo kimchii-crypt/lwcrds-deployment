@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Company;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class CompanyService
@@ -25,14 +24,14 @@ class CompanyService
     public function create(array $data): Company
     {
         return DB::transaction(function () use ($data) {
-            return Company::create($this->sanitizeData($data));
+            return Company::create($data);
         });
     }
 
     public function update(Company $company, array $data): Company
     {
         return DB::transaction(function () use ($company, $data) {
-            $company->update($this->sanitizeData($data));
+            $company->update($data);
 
             return $company->refresh();
         });
@@ -52,25 +51,5 @@ class CompanyService
 
             return $company->delete();
         });
-    }
-
-    private function sanitizeData(array $data): array
-    {
-        if (array_key_exists('company_name', $data)) {
-            $name = strip_tags((string) $data['company_name']);
-            $name = preg_replace('/\s+/u', ' ', $name) ?? $name;
-            $name = trim($name);
-
-            if ($name === '') {
-                throw ValidationException::withMessages([
-                    'company_name' => 'The company name is required.',
-                ]);
-            }
-
-            // Automatically format company names using Title Case.
-            $data['company_name'] = Str::title($name);
-        }
-
-        return $data;
     }
 }

@@ -60,8 +60,57 @@ function formatDate(date: string | null) {
         timeZone: 'UTC',
     });
 }
+
+// Parse date-only values consistently to avoid timezone shifts.
+function dateToUtc(date: string): number {
+    const [year, month, day] = date.slice(0, 10).split('-').map(Number);
+
+    return Date.UTC(year, month - 1, day);
+}
+
+function getTodayDate(): string {
+    const today = new Date();
+
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+
+    return `${year}-${month}-${day}`;
+}
+
+function calculateStorageDays(
+    arrivalDate: string,
+    dispatchDate: string | null,
+): number {
+    const endDate = dispatchDate
+        ? dispatchDate.slice(0, 10)
+        : getTodayDate();
+
+    const arrival = dateToUtc(arrivalDate);
+    const end = dateToUtc(endDate);
+
+    if (arrival > end) {
+        return 0;
+    }
+
+    return Math.floor((end - arrival) / 86400000) + 1;
+}
+
 export default function BillingStatementShow({ statement }: Props) {
     const shipment = statement.shipment;
+
+    const dailyStorageRate = Number(
+        shipment.cargo_category?.daily_storage_rate ?? 0,
+    );
+
+    const storageDays = calculateStorageDays(
+        shipment.arrival_date,
+        shipment.dispatch_date,
+    );
+
+    const calculatedStorageFee = Number(
+        (dailyStorageRate * storageDays).toFixed(2),
+    );
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Billing Statements', href: '/billing-statements' },
@@ -125,11 +174,10 @@ export default function BillingStatementShow({ statement }: Props) {
                                     </div>
 
                                     <span
-                                        className={`inline-flex w-fit rounded-full px-4 py-2 text-xs font-bold ${
-                                            shipment.dispatch_date
+                                        className={`inline-flex w-fit rounded-full px-4 py-2 text-xs font-bold ${shipment.dispatch_date
                                                 ? 'bg-[#DCEBDD] text-[#24563F]'
                                                 : 'bg-[#F6E9C9] text-[#795B18]'
-                                        }`}
+                                            }`}
                                     >
                                         {status}
                                     </span>
@@ -217,18 +265,54 @@ export default function BillingStatementShow({ statement }: Props) {
                             </div>
 
                             <div className="space-y-5 p-6">
-                                <div className="flex items-center justify-between gap-3">
-                                    <div>
-                                        <p className="text-sm font-semibold">
-                                            Storage Fee
+                                <div className="space-y-3">
+                                    <p className="text-sm font-bold">
+                                        Storage Fee Calculation
+                                    </p>
+
+                                    <div className="flex items-center justify-between gap-3">
+                                        <p className="text-sm text-[#778178] dark:text-[#AAB4AA]">
+                                            Daily Storage Rate
                                         </p>
-                                        <p className="mt-1 text-xs text-[#778178] dark:text-[#AAB4AA]">
-                                            Warehouse storage charge
+                                        <p className="text-sm font-semibold tabular-nums">
+                                            {money(dailyStorageRate)}
                                         </p>
                                     </div>
-                                    <p className="text-sm font-bold tabular-nums">
-                                        {money(statement.storage_fee)}
-                                    </p>
+
+                                    <div className="flex items-center justify-between gap-3">
+                                        <p className="text-sm text-[#778178] dark:text-[#AAB4AA]">
+                                            Storage Days
+                                        </p>
+                                        <p className="text-sm font-semibold tabular-nums">
+                                            {storageDays} {storageDays === 1 ? 'day' : 'days'}
+                                        </p>
+                                    </div>
+
+                                    <div className="rounded-xl bg-[#F2F4EF] p-3 dark:bg-[#26332A]">
+                                        <p className="text-xs text-[#778178] dark:text-[#AAB4AA]">
+                                            Calculation
+                                        </p>
+                                        <p className="mt-1 break-words text-sm font-semibold tabular-nums">
+                                            {money(dailyStorageRate)} × {storageDays} {storageDays === 1 ? 'day' : 'days'}
+                                        </p>
+                                        <p className="mt-2 text-xs text-[#778178] dark:text-[#AAB4AA]">
+                                            Calculated amount: {money(calculatedStorageFee)}
+                                        </p>
+                                    </div>
+
+                                    <div className="flex items-center justify-between gap-3 border-t border-dashed border-[#D9DED7] pt-4 dark:border-[#39443D]">
+                                        <div>
+                                            <p className="text-sm font-semibold">
+                                                Storage Fee
+                                            </p>
+                                            <p className="mt-1 text-xs text-[#778178] dark:text-[#AAB4AA]">
+                                                Recorded billing amount
+                                            </p>
+                                        </div>
+                                        <p className="text-sm font-bold tabular-nums">
+                                            {money(statement.storage_fee)}
+                                        </p>
+                                    </div>
                                 </div>
 
                                 <div className="border-t border-dashed border-[#D9DED7] pt-5 dark:border-[#39443D]">

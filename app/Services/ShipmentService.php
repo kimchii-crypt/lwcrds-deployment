@@ -49,8 +49,6 @@ class ShipmentService
         Shipment $shipment,
         array $data
     ): Shipment {
-        $data = $this->sanitizeData($data);
-
         return DB::transaction(function () use ($shipment, $data) {
             $shippingFee = array_key_exists('shipping_fee', $data)
                 ? (float) $data['shipping_fee']
@@ -171,42 +169,6 @@ class ShipmentService
 
             return $shipment->load(self::SHIPMENT_RELATIONS);
         });
-    }
-
-    private function sanitizeData(array $data): array
-    {
-        foreach ([
-            'sender_company_id',
-            'receiver_company_id',
-            'cargo_category_id',
-            'warehouse_bay_id',
-        ] as $field) {
-            if (
-                array_key_exists($field, $data)
-                && is_numeric($data[$field])
-            ) {
-                $data[$field] = (int) $data[$field];
-            }
-        }
-
-        foreach (['weight_kg', 'volume_cbm', 'shipping_fee'] as $field) {
-            if (array_key_exists($field, $data)) {
-                if (! is_numeric($data[$field])) {
-                    throw ValidationException::withMessages([
-                        $field => 'This value must be numeric.',
-                    ]);
-                }
-
-                $data[$field] = number_format(
-                    (float) $data[$field],
-                    2,
-                    '.',
-                    ''
-                );
-            }
-        }
-
-        return $data;
     }
 
     public function getPaginatedShipments(

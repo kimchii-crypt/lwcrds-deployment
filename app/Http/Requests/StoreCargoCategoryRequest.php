@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 
 class StoreCargoCategoryRequest extends FormRequest
 {
@@ -13,12 +14,34 @@ class StoreCargoCategoryRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $name = strip_tags((string) $this->input('category_name'));
+        $name = preg_replace('/\s+/u', ' ', $name) ?? $name;
+        $name = trim($name);
+
         $this->merge([
-            'category_name' => trim(
-                (string) $this->input('category_name')
+            'category_name' => Str::title($name),
+
+            'daily_storage_rate' => $this->sanitizeNumber(
+                $this->input('daily_storage_rate')
             ),
         ]);
     }
+
+   private function sanitizeNumber(mixed $value): mixed
+{
+    if (! is_string($value)) {
+        return $value;
+    }
+
+    $value = trim($value);
+
+    // Remove commas only when they are valid thousands separators.
+    if (preg_match('/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/D', $value)) {
+        $value = str_replace(',', '', $value);
+    }
+
+    return $value;
+}
 
     public function rules(): array
     {

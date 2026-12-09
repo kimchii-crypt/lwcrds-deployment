@@ -63,8 +63,6 @@ class WarehouseBayService
         return DB::transaction(function () use ($data) {
             unset($data['bay_code']);
 
-            $data = $this->sanitizeData($data);
-
             $existingCodes = WarehouseBay::query()
                 ->lockForUpdate()
                 ->pluck('bay_code');
@@ -98,8 +96,6 @@ class WarehouseBayService
         WarehouseBay $bay,
         array $data
     ): WarehouseBay {
-        $data = $this->sanitizeData($data);
-
         return DB::transaction(function () use ($bay, $data) {
             $bay = WarehouseBay::whereKey($bay->id)
                 ->lockForUpdate()
@@ -152,27 +148,5 @@ class WarehouseBayService
 
             return $bay->delete();
         });
-    }
-
-    private function sanitizeData(array $data): array
-    {
-        foreach (['max_weight_kg', 'max_volume_cbm'] as $field) {
-            if (array_key_exists($field, $data)) {
-                if (! is_numeric($data[$field])) {
-                    throw ValidationException::withMessages([
-                        $field => 'This value must be numeric.',
-                    ]);
-                }
-
-                $data[$field] = number_format(
-                    (float) $data[$field],
-                    2,
-                    '.',
-                    ''
-                );
-            }
-        }
-
-        return $data;
     }
 }

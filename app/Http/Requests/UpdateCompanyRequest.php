@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class UpdateCompanyRequest extends FormRequest
@@ -14,10 +15,12 @@ class UpdateCompanyRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $name = strip_tags((string) $this->input('company_name'));
+        $name = preg_replace('/\s+/u', ' ', $name) ?? $name;
+        $name = trim($name);
+
         $this->merge([
-            'company_name' => trim(
-                (string) $this->input('company_name')
-            ),
+            'company_name' => Str::title($name),
         ]);
     }
 
